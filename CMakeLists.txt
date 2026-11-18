@@ -32,6 +32,29 @@ target_include_directories(hps_base INTERFACE
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
 )
 
+# Freestanding Core compile probe: part of the default build for every
+# standard/compiler preset. OBJECT avoids linking to a hosted startup or libc.
+# A successful object build is only the first no-libc check; target-specific
+# undefined-symbol and final-link audits are separate future requirements.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    add_library(hps_freestanding_probe OBJECT
+        tests/portability/test_freestanding.c)
+    target_link_libraries(hps_freestanding_probe PRIVATE HPS::base)
+    target_compile_options(hps_freestanding_probe PRIVATE
+        -ffreestanding -fno-builtin)
+    # Do not rely on a non-standard stdint.h in strict C90 mode.
+    # C90 must exercise the explicitly constrained integer fallback.
+    if(HPS_C_STANDARD STREQUAL "90")
+        target_compile_definitions(hps_freestanding_probe PRIVATE
+            HPS_LEGACY_NO_STDINT=1)
+    endif()
+    set_target_properties(hps_freestanding_probe PROPERTIES
+        C_STANDARD ${HPS_C_STANDARD}
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF)
+    hps_enable_strict_warnings(hps_freestanding_probe)
+endif()
+
 # --- Testing -----------------------------------------------------------------
 include(CTest)
 if(BUILD_TESTING)

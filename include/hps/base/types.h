@@ -27,6 +27,15 @@
  * ---------------------------------------------------------- */
 #if defined(HPS_LEGACY_NO_STDINT)
 
+/* The fallback is strictly a pre-C99 / pre-C++11 compatibility path. */
+# if defined(__cplusplus)
+#  if __cplusplus >= 201103L
+#   error "HPS: Legacy integer fallback is not supported in C++11 or later"
+#  endif
+# elif defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 199901L)
+#  error "HPS: Legacy integer fallback is not supported in C99 or later"
+# endif
+
 
     /*
      * Authorize inclusion of an internal Base header.
@@ -37,6 +46,9 @@
      * Remove temporary internal authorization.
      */
     #undef HPS_BASE_INSIDE
+
+/* Exposed for optional algorithms; absence is not a Core build failure. */
+# define HPS_HAS_UINT64 HPS_LEGACY_HAS_UINT64
 
 
 
@@ -51,6 +63,12 @@
      */
     
     #include <stdint.h>
+
+# if defined(UINT64_MAX) && defined(INT64_MAX)
+#  define HPS_HAS_UINT64 1
+# else
+#  define HPS_HAS_UINT64 0
+# endif
 
 #endif
 

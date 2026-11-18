@@ -11,7 +11,8 @@
 
 #if !defined(HPS_BASE_INSIDE) && !defined(HPS_BASE_COMPILATION)
 
-#error "This HPS internal header cannot be included directly."
+/*#error "This HPS internal header cannot be included directly."*/
+#error "HPS: Internal Base header cannot be included directly"
 
 #endif
 
@@ -29,7 +30,7 @@
  *   int16_t, uint16_t
  *   int32_t, uint32_t
  *
- * No 64-bit integer fallback is provided yet.
+ * Optional types: int64_t, uint64_t, if standard C90 long is exactly 64 bits.
  *
  * Requires eight-bit bytes and exact type widths.
  */
@@ -50,6 +51,26 @@
 typedef signed char int8_t;
 typedef unsigned char uint8_t;
 
+#endif
+
+/*
+ * C90 does not have a standard long long type. Only use long when
+ * its positive and negative limits prove an exact signed 64-bit range.
+ * The outer check prevents a 64-bit integer literal from being parsed
+ * by preprocessors targeting a 32-bit unsigned long.
+ */
+#if ULONG_MAX > 4294967295UL
+# if ULONG_MAX == 18446744073709551615UL && \
+     LONG_MAX == 9223372036854775807L && \
+     LONG_MIN == (-9223372036854775807L - 1L)
+typedef signed long int64_t;
+typedef unsigned long uint64_t;
+#  define HPS_LEGACY_HAS_UINT64 1
+# else
+#  define HPS_LEGACY_HAS_UINT64 0
+# endif
+#else
+# define HPS_LEGACY_HAS_UINT64 0
 #endif
 
 

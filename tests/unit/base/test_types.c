@@ -28,6 +28,16 @@ HPS_STATIC_ASSERT(sizeof(uint32_t) * CHAR_BIT == 32,
 HPS_STATIC_ASSERT(sizeof(int32_t) * CHAR_BIT == 32,
                   int32_width);
 
+HPS_STATIC_ASSERT(sizeof(size_t) >= 1,
+                  size_t_exists);
+
+#if HPS_HAS_UINT64
+HPS_STATIC_ASSERT(sizeof(uint64_t) * CHAR_BIT == 64,
+                  uint64_width);
+HPS_STATIC_ASSERT(sizeof(int64_t) * CHAR_BIT == 64,
+                  int64_width);
+#endif
+
 
 static int test_integer_values(void)
 {
