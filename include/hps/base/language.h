@@ -18,6 +18,54 @@
 
 
 /* ----------------------------------------------------------
+ * Hosted / Freestanding Environment Detection
+ *
+ * HPS_ENV_KNOWN:
+ *     1 -> Compiler reports the execution environment.
+ *     0 -> Environment cannot be determined.
+ *
+ * HPS_ENV_HOSTED:
+ *     1 -> Hosted environment.
+ *     0 -> Otherwise.
+ *
+ * HPS_ENV_FREESTANDING:
+ *     1 -> Freestanding environment.
+ *     0 -> Otherwise.
+ *
+ * Important:
+ * These macros describe the compiler's selected mode.
+ * They do not prove libc availability or absence.
+ * ---------------------------------------------------------- */
+
+#if defined(__STDC_HOSTED__)
+
+# define HPS_ENV_KNOWN 1
+
+# if __STDC_HOSTED__ == 1
+
+#  define HPS_ENV_HOSTED       1
+#  define HPS_ENV_FREESTANDING 0
+
+# elif __STDC_HOSTED__ == 0
+
+#  define HPS_ENV_HOSTED       0
+#  define HPS_ENV_FREESTANDING 1
+
+# else
+
+#  error "HPS: Invalid __STDC_HOSTED__ value"
+
+# endif
+
+#else
+
+# define HPS_ENV_KNOWN        0
+# define HPS_ENV_HOSTED       0
+# define HPS_ENV_FREESTANDING 0
+
+#endif
+
+/* ----------------------------------------------------------
  * 1. Language identification
  * ---------------------------------------------------------- */
 

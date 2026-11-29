@@ -7,6 +7,22 @@
 #include <hps/base/types.h>
 #include <hps/base/static_assert.h>
 
+
+
+#if !HPS_ENV_KNOWN
+#   error "HPS: Freestanding environment detection is unavailable"
+#endif
+
+#if !HPS_ENV_FREESTANDING
+#   error "HPS: Expected freestanding environment"
+#endif
+
+#if HPS_ENV_HOSTED
+#   error "HPS: Hosted environment detected unexpectedly"
+#endif
+
+
+
 #if !defined(__STDC_HOSTED__)
 # error "HPS: Compiler did not report the hosted/freestanding environment"
 #elif __STDC_HOSTED__ != 0

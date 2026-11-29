@@ -29,13 +29,22 @@ GCC/Clang language-standard build compiles `hps_freestanding_probe`
 with `-ffreestanding -fno-builtin` into an object **without linking**.
 For C90 this probe explicitly selects the legacy integer fallback.
 
-This proves source compilation under the selected freestanding compiler
-mode. It **does not** prove that optimized production objects or final
-firmware contain no libc/compiler-runtime references. A later target-
-specific check must inspect undefined symbols (e.g. with `nm -u`),
-link with the actual startup/linker script and runtime policy, and test
-on the target architecture. Compiler-emitted `memcpy`, `memmove`, `memset`
-and integer-helper calls require deliberate handling.
+CTest additionally runs `hps_freestanding_no_external_symbols` after
+the object is built. `tools/check_no_libc_symbols.py` uses the configured
+toolchain's `nm -u` and **fails on any undefined external symbol**, not
+just known libc functions. It also has a self-check test that verifies
+undefined-symbol detection. A missing `nm` is a configure-time failure
+when tests are enabled.
+
+These checks establish only that the current probe object compiles in
+freestanding mode without unresolved external references. The HPS core
+is currently header-only (`INTERFACE`), so future compiled source files
+**must be added to the same checks**. This does **not** prove that a final
+firmware image is libc-free: a target-specific final link with startup,
+linker script, and runtime constraints must still be verified, including
+optimized builds and supported target architectures. Compiler-emitted
+`memcpy`, `memmove`, `memset` and integer helper calls are not permitted
+to pass unnoticed.
 
 No safety certification, MISRA compliance or deterministic execution
 guarantee follows from successful compilation alone.
