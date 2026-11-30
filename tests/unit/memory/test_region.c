@@ -3,8 +3,8 @@
 static int test_init(void)
 {
     unsigned char bytes[8];
-    hps_memory_region region;
-    hps_memory_region previous;
+    hps_memory_region_t region;
+    hps_memory_region_t previous;
 
     region.data = bytes;
     region.size = sizeof bytes;
@@ -36,8 +36,8 @@ static int test_init(void)
 static int test_slice(void)
 {
     unsigned char bytes[8];
-    hps_memory_region source;
-    hps_memory_region result;
+    hps_memory_region_t source;
+    hps_memory_region_t result;
 
     if (hps_memory_region_init(&source, bytes, sizeof bytes) != HPS_MEMORY_OK) {
         return 1;

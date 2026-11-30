@@ -3,8 +3,8 @@
 int main()
 {
     unsigned char storage[4] = {0, 1, 2, 3};
-    hps_memory_region region;
-    hps_memory_region slice;
+    hps_memory_region_t region;
+    hps_memory_region_t slice;
 
     if (hps_memory_region_init(&region, storage, sizeof storage) != HPS_MEMORY_OK) {
         return 1;

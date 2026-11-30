@@ -3,6 +3,8 @@
 ## Verification layers, in order
 
 1. Formatting, repository hygiene, headers, API and documentation checks.
+   The `hps_public_naming` gate audits the enforceable subset of NC-001;
+   separate C/C++ contract targets verify public tags and callback typedefs.
 2. C90 compile with GCC then Clang, strict warnings-as-errors.
 3. C90 freestanding compile and expected-compile-failure tests.
 4. Other C dialects and C++ interoperability, each compiler separately.
@@ -16,6 +18,20 @@
 Tests that need Python, CTest, sanitizer runtimes or hosted process startup
 are **hosted test infrastructure**, even when the library being tested is
 freestanding. No contradiction is implied.
+
+Bytes Core is additionally checked by `hps_byte_view`,
+`hps_mutable_byte_view`, `hps_cpp_byte_view`,
+`hps_cpp_mutable_byte_view`, `hps_byte_cursor`, `hps_cpp_byte_cursor`,
+and `hps_bytes_no_external_symbols`.
+
+The shared-buffer foundation adds `hps_memory_operations`,
+`hps_memory_move_property`, `hps_byte_buffer`, `hps_string_view`,
+`hps_cstr_buffer`, `hps_hex_codec`, `hps_shared_ranges` and
+`hps_cpp_buffers`. The freestanding symbol checker now has a group mode:
+only `hps_*` symbols **defined inside the audited object set** may resolve
+cross-object dependencies. `hps_text_codec_no_external_symbols` audits the
+complete Memory / Bytes / String / Cstr / Codec group. This does not replace
+a final target-specific link inspection.
 
 ## Matrix axes
 

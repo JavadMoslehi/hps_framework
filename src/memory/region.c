@@ -1,7 +1,7 @@
 #include <hps/memory/region.h>
 
-hps_memory_status hps_memory_region_init(hps_memory_region *out,
-                                         void *storage, size_t size) {
+hps_memory_status_t hps_memory_region_init(hps_memory_region_t *out,
+                                         void *storage, const size_t size) {
     if (out == NULL || (storage == NULL && size != 0U)) {
         return HPS_MEMORY_INVALID_ARGUMENT;
     }
@@ -10,9 +10,9 @@ hps_memory_status hps_memory_region_init(hps_memory_region *out,
     return HPS_MEMORY_OK;
 }
 
-hps_memory_status hps_memory_region_slice(const hps_memory_region *source,
-                                          size_t offset, size_t size,
-                                          hps_memory_region *out){
+hps_memory_status_t hps_memory_region_slice(const hps_memory_region_t *source,
+                                          const size_t offset, const size_t size,
+                                          hps_memory_region_t *out){
     unsigned char *start;
     if (source == NULL || out == NULL) {
         return HPS_MEMORY_INVALID_ARGUMENT;

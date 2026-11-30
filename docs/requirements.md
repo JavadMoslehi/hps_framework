@@ -26,6 +26,10 @@ rules, **not assertions of current implementation completeness**.
 | HPS-REQ-018 | Public documentation does not imply certification without evidence | Release gate review |
 | HPS-REQ-019 | New fallback preserves semantics or uses a different public contract | Capability / ABI review |
 | HPS-REQ-020 | No new package bypasses Core layering and dependency rules | Dependency graph check |
+| HPS-REQ-021 | Public identifiers follow the adopted NC-001 naming convention | `hps_public_naming`; C/C++ contract compilation; API review |
+| HPS-REQ-022 | Borrowed byte views never allocate, copy buffers, or read outside validated bounds | ByteView unit/C++ tests; freestanding symbol audit |
+| HPS-REQ-023 | Mutable byte views write at most one in-bounds byte per set call, preserve outputs on errors and never assume exclusive ownership | Mutable ByteView boundary/C++ tests; freestanding symbol audit |
+| HPS-REQ-024 | Read-only byte cursors validate every advance and leave position and independent outputs unchanged on all failures | Cursor unit/C++ boundary tests; freestanding symbol audit |
 
 ## Severity and exception governance
 

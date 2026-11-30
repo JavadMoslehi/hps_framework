@@ -32,6 +32,18 @@ Start with the [engineering documentation index](docs/README.md).
 It links vision, architecture, numbered requirements, standards policy,
 release verification gates and domain-specific assurance guidance.
 
+Contributors and coding assistants should read the
+[project handoff](docs/AI_HANDOFF.md),
+[public API naming rules](docs/naming-conventions.md), and
+[Memory API migration note](docs/api-migration.md).
+For the freestanding read-only and mutable data views, see the
+[ByteView contract](docs/byte-view-contract.md).
+For sequential parsing, see the
+[Byte Cursor contract](docs/byte-cursor-contract.md).
+For shared byte-array and C-string algorithms, zero-allocation buffers,
+string views and hexadecimal codecs, read the
+[borrowed buffer and shared operations contract](docs/buffers-and-shared-operations.md).
+
 ## Important scope limitation
 
 Passing `-ffreestanding` compile tests is not proof of a fully no-libc

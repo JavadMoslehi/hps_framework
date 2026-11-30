@@ -32,8 +32,21 @@ target_include_directories(hps_base INTERFACE
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
 )
 
-# Memory Core: explicit caller-owned regions, no libc or heap usage.
-add_library(hps_memory STATIC src/memory/region.c)
+# Memory Core: keep the hosted library and freestanding audit in sync.
+# Every new Memory Core .c file must be added to this single manifest.
+set(HPS_MEMORY_SOURCES
+        src/memory/region.c
+        src/memory/alignment.c
+        src/memory/allocator.c
+        src/memory/operations.c)
+foreach(HPS_MEMORY_SOURCE IN LISTS HPS_MEMORY_SOURCES)
+    if(NOT EXISTS "${PROJECT_SOURCE_DIR}/${HPS_MEMORY_SOURCE}")
+        message(FATAL_ERROR
+                "HPS: Missing Memory Core source: ${HPS_MEMORY_SOURCE}")
+    endif()
+endforeach()
+
+add_library(hps_memory STATIC ${HPS_MEMORY_SOURCES})
 add_library(HPS::memory ALIAS hps_memory)
 target_link_libraries(hps_memory PUBLIC HPS::base)
 set_target_properties(hps_memory PROPERTIES
@@ -42,6 +55,69 @@ set_target_properties(hps_memory PROPERTIES
         C_EXTENSIONS OFF)
 hps_enable_strict_warnings(hps_memory)
 hps_apply_build_profile(hps_memory)
+
+# Borrowed Bytes Core is independent of the Memory allocator and of libc.
+# Keep the production and freestanding targets backed by one source manifest.
+set(HPS_BYTES_SOURCES
+        src/bytes/view.c
+        src/bytes/mutable_view.c
+        src/bytes/cursor.c
+        src/bytes/buffer.c)
+foreach(HPS_BYTES_SOURCE IN LISTS HPS_BYTES_SOURCES)
+    if(NOT EXISTS "${PROJECT_SOURCE_DIR}/${HPS_BYTES_SOURCE}")
+        message(FATAL_ERROR
+                "HPS: Missing Bytes Core source: ${HPS_BYTES_SOURCE}")
+    endif()
+endforeach()
+
+add_library(hps_bytes STATIC ${HPS_BYTES_SOURCES})
+add_library(HPS::bytes ALIAS hps_bytes)
+target_link_libraries(hps_bytes PUBLIC HPS::base HPS::memory)
+set_target_properties(hps_bytes PROPERTIES
+        C_STANDARD ${HPS_C_STANDARD}
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF)
+hps_enable_strict_warnings(hps_bytes)
+hps_apply_build_profile(hps_bytes)
+
+# StringView borrows char sequences without assuming NUL termination.
+add_library(hps_string STATIC src/string/view.c)
+add_library(HPS::string ALIAS hps_string)
+target_link_libraries(hps_string PUBLIC HPS::base)
+set_target_properties(hps_string PROPERTIES
+        C_STANDARD ${HPS_C_STANDARD} C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+hps_enable_strict_warnings(hps_string)
+hps_apply_build_profile(hps_string)
+
+# Cstr owns no storage; it enforces a NUL-terminated logical prefix.
+add_library(hps_cstr STATIC src/cstr/buffer.c)
+add_library(HPS::cstr ALIAS hps_cstr)
+target_link_libraries(hps_cstr PUBLIC HPS::string HPS::memory)
+set_target_properties(hps_cstr PROPERTIES
+        C_STANDARD ${HPS_C_STANDARD} C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+hps_enable_strict_warnings(hps_cstr)
+hps_apply_build_profile(hps_cstr)
+
+# Protocol-friendly octet/hex representation with explicit CHAR_BIT policy.
+add_library(hps_codec STATIC src/codec/hex.c)
+add_library(HPS::codec ALIAS hps_codec)
+target_link_libraries(hps_codec PUBLIC HPS::bytes)
+set_target_properties(hps_codec PROPERTIES
+        C_STANDARD ${HPS_C_STANDARD} C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+hps_enable_strict_warnings(hps_codec)
+hps_apply_build_profile(hps_codec)
+
+# The ACTUAL production libraries must be compiled as freestanding units.
+# Auditing only a separate -ffreestanding probe is not sufficient: an
+# optimized hosted build may otherwise synthesize libc calls or builtins.
+# Use consistent flags for both production code and the independent gates.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    foreach(HPS_FREESTANDING_LIBRARY IN ITEMS
+            hps_memory hps_bytes hps_string hps_cstr hps_codec)
+        target_compile_options(${HPS_FREESTANDING_LIBRARY} PRIVATE
+                -ffreestanding -fno-builtin)
+    endforeach()
+endif()
 
 # Freestanding Core compile probe: part of the default build for every
 # standard/compiler preset. OBJECT avoids linking to a hosted startup or libc.
@@ -67,10 +143,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 
     # Compile actual Memory Core sources independently of any hosted test
     # executable or sanitizer runtime, then inspect their unresolved symbols.
-    add_library(hps_memory_freestanding OBJECT src/memory/region.c)
+    add_library(hps_memory_freestanding OBJECT ${HPS_MEMORY_SOURCES})
     target_link_libraries(hps_memory_freestanding PRIVATE HPS::base)
     target_compile_options(hps_memory_freestanding PRIVATE
-            -ffreestanding -fno-builtin)
+            -ffreestanding -fno-builtin -O2)
     if(HPS_C_STANDARD STREQUAL "90")
         target_compile_definitions(hps_memory_freestanding PRIVATE
                 HPS_LEGACY_NO_STDINT=1)
@@ -80,6 +156,39 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
             C_STANDARD_REQUIRED ON
             C_EXTENSIONS OFF)
     hps_enable_strict_warnings(hps_memory_freestanding)
+
+    # Compile Bytes Core independently to detect hidden libc/runtime calls.
+    add_library(hps_bytes_freestanding OBJECT ${HPS_BYTES_SOURCES})
+    target_link_libraries(hps_bytes_freestanding PRIVATE HPS::base)
+    target_compile_options(hps_bytes_freestanding PRIVATE
+            -ffreestanding -fno-builtin -O2)
+    if(HPS_C_STANDARD STREQUAL "90")
+        target_compile_definitions(hps_bytes_freestanding PRIVATE
+                HPS_LEGACY_NO_STDINT=1)
+    endif()
+    set_target_properties(hps_bytes_freestanding PROPERTIES
+            C_STANDARD ${HPS_C_STANDARD}
+            C_STANDARD_REQUIRED ON
+            C_EXTENSIONS OFF)
+    hps_enable_strict_warnings(hps_bytes_freestanding)
+
+    # Cross-package freestanding proof: an HPS call is allowed ONLY when the
+    # corresponding hps_* symbol is defined within this complete object set.
+    # The checker rejects implicit memcpy/memmove/memset and compiler helpers.
+    add_library(hps_text_codec_freestanding OBJECT
+            src/string/view.c src/cstr/buffer.c src/codec/hex.c)
+    target_link_libraries(hps_text_codec_freestanding PRIVATE
+            HPS::base)
+    target_compile_options(hps_text_codec_freestanding PRIVATE
+            -ffreestanding -fno-builtin -O2)
+    if(HPS_C_STANDARD STREQUAL "90")
+        target_compile_definitions(hps_text_codec_freestanding PRIVATE
+                HPS_LEGACY_NO_STDINT=1)
+    endif()
+    set_target_properties(hps_text_codec_freestanding PROPERTIES
+            C_STANDARD ${HPS_C_STANDARD}
+            C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+    hps_enable_strict_warnings(hps_text_codec_freestanding)
 endif()
 
 # --- Testing -----------------------------------------------------------------
@@ -94,6 +203,13 @@ if(BUILD_TESTING)
     endif()
     message(STATUS "HPS: C++ verification standard = C++${HPS_CXX_STANDARD}")
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+    # NC-001: reject non-conforming public tags, typedefs and macros.
+    # Structural checks complement (but do not replace) compiler/ABI review.
+    add_test(NAME hps_public_naming
+            COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/check_public_naming.py
+            --include ${PROJECT_SOURCE_DIR}/include/hps)
 
     # The freestanding object must not reference libc, a compiler runtime,
     # or any other external symbol. An object-only compile is insufficient:
@@ -117,7 +233,25 @@ if(BUILD_TESTING)
                 COMMAND ${Python3_EXECUTABLE}
                 ${PROJECT_SOURCE_DIR}/tools/check_no_libc_symbols.py
                 --nm ${CMAKE_NM}
-                --object $<TARGET_OBJECTS:hps_memory_freestanding>)
+                --objects $<TARGET_OBJECTS:hps_memory_freestanding>
+                COMMAND_EXPAND_LISTS)
+        add_test(NAME hps_bytes_no_external_symbols
+                COMMAND ${Python3_EXECUTABLE}
+                ${PROJECT_SOURCE_DIR}/tools/check_no_libc_symbols.py
+                --group
+                --nm ${CMAKE_NM}
+                --objects $<TARGET_OBJECTS:hps_bytes_freestanding>
+                $<TARGET_OBJECTS:hps_memory_freestanding>
+                COMMAND_EXPAND_LISTS)
+        add_test(NAME hps_text_codec_no_external_symbols
+                COMMAND ${Python3_EXECUTABLE}
+                ${PROJECT_SOURCE_DIR}/tools/check_no_libc_symbols.py
+                --group
+                --nm ${CMAKE_NM}
+                --objects $<TARGET_OBJECTS:hps_text_codec_freestanding>
+                $<TARGET_OBJECTS:hps_bytes_freestanding>
+                $<TARGET_OBJECTS:hps_memory_freestanding>
+                COMMAND_EXPAND_LISTS)
     endif()
 
 
@@ -158,6 +292,9 @@ if(BUILD_TESTING)
 
     # C test targets share strict language and build-profile policies.
     function(hps_add_c_test target test_name source)
+        if(NOT EXISTS "${PROJECT_SOURCE_DIR}/${source}")
+            message(FATAL_ERROR "HPS: Missing C test source: ${source}")
+        endif()
         add_executable(${target} ${source})
         target_link_libraries(${target} PRIVATE HPS::base)
         set_target_properties(${target} PROPERTIES
@@ -172,6 +309,9 @@ if(BUILD_TESTING)
 
     # C++ test targets share strict language and build-profile policies.
     function(hps_add_cpp_test target test_name source)
+        if(NOT EXISTS "${PROJECT_SOURCE_DIR}/${source}")
+            message(FATAL_ERROR "HPS: Missing C++ test source: ${source}")
+        endif()
         add_executable(${target} ${source})
         target_link_libraries(${target} PRIVATE HPS::base)
         set_target_properties(${target} PROPERTIES
@@ -210,6 +350,50 @@ if(BUILD_TESTING)
     hps_add_c_test(hps_test_memory_region hps_memory_region
             tests/unit/memory/test_region.c)
     target_link_libraries(hps_test_memory_region PRIVATE HPS::memory)
+    hps_add_c_test(hps_test_memory_alignment hps_memory_alignment
+            tests/unit/memory/test_alignment.c)
+    target_link_libraries(hps_test_memory_alignment PRIVATE HPS::memory)
+    hps_add_c_test(hps_test_memory_allocator hps_memory_allocator
+            tests/unit/memory/test_allocator.c)
+    target_link_libraries(hps_test_memory_allocator PRIVATE HPS::memory)
+    hps_add_c_test(hps_test_memory_operations hps_memory_operations
+            tests/unit/memory/test_operations.c)
+    target_link_libraries(hps_test_memory_operations PRIVATE HPS::memory)
+    hps_add_c_test(hps_test_memory_move_property hps_memory_move_property
+            tests/property/test_memory_move.c)
+    target_link_libraries(hps_test_memory_move_property PRIVATE HPS::memory)
+
+    # ByteView: no allocation, overflow-safe slicing, read-only borrowing.
+    hps_add_c_test(hps_test_byte_view hps_byte_view
+            tests/unit/bytes/test_view.c)
+    target_link_libraries(hps_test_byte_view PRIVATE HPS::bytes)
+    hps_add_c_test(hps_test_mutable_byte_view hps_mutable_byte_view
+            tests/unit/bytes/test_mutable_view.c)
+    target_link_libraries(hps_test_mutable_byte_view PRIVATE HPS::bytes)
+    hps_add_c_test(hps_test_byte_cursor hps_byte_cursor
+            tests/unit/bytes/test_cursor.c)
+    target_link_libraries(hps_test_byte_cursor PRIVATE HPS::bytes)
+    hps_add_c_test(hps_test_byte_buffer hps_byte_buffer
+            tests/unit/bytes/test_buffer.c)
+    target_link_libraries(hps_test_byte_buffer PRIVATE HPS::bytes)
+
+    hps_add_c_test(hps_test_string_view hps_string_view
+            tests/unit/string/test_view.c)
+    target_link_libraries(hps_test_string_view PRIVATE HPS::string)
+    hps_add_c_test(hps_test_cstr_buffer hps_cstr_buffer
+            tests/unit/cstr/test_buffer.c)
+    target_link_libraries(hps_test_cstr_buffer PRIVATE HPS::cstr)
+    hps_add_c_test(hps_test_hex_codec hps_hex_codec
+            tests/unit/codec/test_hex.c)
+    target_link_libraries(hps_test_hex_codec PRIVATE HPS::codec)
+
+    hps_add_c_test(hps_test_shared_ranges hps_shared_ranges
+            tests/integration/test_shared_ranges.c)
+    target_link_libraries(hps_test_shared_ranges PRIVATE HPS::bytes HPS::cstr)
+
+    # Compile and run public typedef/tag/function-pointer contract tests.
+    hps_add_c_test(hps_test_public_naming hps_public_naming_c
+            tests/contract/test_public_naming.c)
 
     # Verify Hosted/Freestanding environment detection in the currently
     # configured C dialect. hps_add_c_test must be defined before use.
@@ -245,6 +429,23 @@ if(BUILD_TESTING)
     hps_add_cpp_test(hps_test_cpp_memory hps_cpp_memory
             tests/interop/test_cpp_memory.cpp)
     target_link_libraries(hps_test_cpp_memory PRIVATE HPS::memory)
+    hps_add_cpp_test(hps_test_cpp_allocator hps_cpp_allocator
+            tests/interop/test_cpp_allocator.cpp)
+    target_link_libraries(hps_test_cpp_allocator PRIVATE HPS::memory)
+    hps_add_cpp_test(hps_test_cpp_public_naming hps_public_naming_cpp
+            tests/interop/test_cpp_public_naming.cpp)
+    hps_add_cpp_test(hps_test_cpp_byte_view hps_cpp_byte_view
+            tests/interop/test_cpp_byte_view.cpp)
+    target_link_libraries(hps_test_cpp_byte_view PRIVATE HPS::bytes)
+    hps_add_cpp_test(hps_test_cpp_mutable_byte_view hps_cpp_mutable_byte_view
+            tests/interop/test_cpp_mutable_byte_view.cpp)
+    target_link_libraries(hps_test_cpp_mutable_byte_view PRIVATE HPS::bytes)
+    hps_add_cpp_test(hps_test_cpp_byte_cursor hps_cpp_byte_cursor
+            tests/interop/test_cpp_byte_cursor.cpp)
+    target_link_libraries(hps_test_cpp_byte_cursor PRIVATE HPS::bytes)
+    hps_add_cpp_test(hps_test_cpp_buffers hps_cpp_buffers
+            tests/interop/test_cpp_buffers.cpp)
+    target_link_libraries(hps_test_cpp_buffers PRIVATE HPS::cstr HPS::codec)
 
     # Intentional compile failures, verified by Python harnesses.
     add_test(NAME hps_language_negative COMMAND

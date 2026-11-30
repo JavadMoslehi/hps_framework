@@ -16,6 +16,10 @@ services or exceptions. HPS seeks reusable components without those
 - High-reliability industrial software **subject to system qualification**.
 - Hosted C/C++ applications that benefit from a stable and explicit C API.
 
+The first planned integration is POS software, starting with a terminal UI
+prototype on Linux and Windows. This is a prioritization of practical use,
+not a dependency of the general-purpose Core on terminal or POS facilities.
+
 ## Primary qualities
 
 1. Explicit ownership and memory requirements.
